@@ -241,7 +241,7 @@ const ipa=`ˈɛfɚt|ˈsætʃəreɪtɪd fæt|ˈmɑdərət|ˈkɑrbən məˈnɑksa�
 const room=$('#room'),main=$('main'),slot=key+'-lesson',all=words.map((_,i)=>i)
 const topics=decks.flatMap(d=>d.topics.map((name,j)=>({name,id:d.id,j,start:d.start+j*(d.id==='health'?8:5)})))
 const scene=n=>`<span class="scene" style="background-position:${n%5*25}% ${Math.floor(n/5)*100/3}%"></span>`
-const stages=['Знакомство','Выбери перевод','Вспомни по-английски','Собери из букв','Напиши по-английски','Запиши услышанное','Произнеси вслух','Заполни пропуск']
+const stages=['Знакомство','Выбери перевод','Вспомни по-английски','Напиши по подсказке','Напиши по-английски','Запиши услышанное','Произнеси вслух','Заполни пропуск']
 const term=i=>words[i][0].split(' / ')[0]
 const forms={16:term(16),19:'opted',20:'savored',21:'embraced',24:'encouraged',25:'contributed',32:'fend for myself',42:'rattled off',43:'adorned',45:'empowers',47:'implemented',48:'committed',53:'paved the way',55:'disrupted',73:'conveys',86:'engineered much physical effort out of our lives'}
 const form=i=>forms[i]||term(i)
@@ -360,19 +360,13 @@ function draw(){
  a.innerHTML=shuffle(opts).map((v,k)=>button('choice'+k,esc(v),'option')).join('')
  a.querySelectorAll('button').forEach(b=>b.onclick=()=>check(b.textContent))
  }else if(s===6)voice(a,correct,next)
- else if(s===3){
- const used=[],letters=shuffle([...word].filter(c=>/[a-z]/i.test(c)))
- a.innerHTML='<article id="slots"></article><div class="row" id="tiles">'+letters.map((c,k)=>button('tile'+k,c)).join('')+'</div><div class="row">'+button('undoLetter','Стереть')+button('test','Проверить','primary')+'</div>'
- function paint(){let k=0;$('#slots').textContent=word.replace(/[a-z]/gi,()=>used[k++]?.textContent||'＿');$('#test').disabled=used.length!==letters.length}
- a.querySelectorAll('#tiles button').forEach(b=>b.onclick=()=>{used.push(b);b.disabled=true;paint()})
- $('#undoLetter').onclick=()=>{if(used.length)used.pop().disabled=false;paint()};paint()
- $('#test').onclick=()=>check($('#slots').textContent)
- }else{
- a.innerHTML='<input id="typedWord" lang="en" placeholder="Ответ на английском" autocomplete="off" autocapitalize="off" spellcheck="false"><small id="clue"></small><div class="row">'+button('hint','Подсказка')+button('test','Проверить','primary')+'</div>'+(s===5?button('skipSound','Нет звука · пропустить'):'')
+ else{
+ a.innerHTML='<input id="typedWord" type="text" inputmode="text" enterkeyhint="done" autocorrect="off" lang="en" placeholder="Ответ на английском" autocomplete="off" autocapitalize="off" spellcheck="false"><small id="clue"></small><div class="row">'+button('hint','Подсказка')+button('test','Проверить','primary')+'</div>'+(s===5?button('skipSound','Нет звука · пропустить'):'')
  const input=$('#typedWord');input.value=L.draft||''
  input.oninput=()=>{L.draft=input.value;persist()}
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();check(input.value)}}
  $('#hint').onclick=()=>$('#clue').textContent=word.replace(/\B[a-z]/gi,'·')
+ if(s===3){$('#hint').click();$('#hint').remove();a.prepend($('#clue'));$('#clue').style.cssText='font-size:20px;letter-spacing:2px;margin:14px 0'}
  $('#test').onclick=()=>check(input.value)
  if(s===5)$('#skipSound').onclick=next
  }
