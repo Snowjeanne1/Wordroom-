@@ -225,6 +225,7 @@ $('#static-library').hidden=true;$('#interactive-app').hidden=false;$('#reset').
 #room .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin:14px 0}
 #room .option{display:block;width:100%;text-align:left;margin:9px 0;font-weight:550}
 #room .yes{background:#dcf9ed;color:#066849;border-color:#39ac84}
+#room .almost{background:#fff2cf;color:#734008;border:1px solid #eabc59}
 #room .no{background:#fff0f2;color:#9f2242;border-color:#da6882}
 #room input{width:100%;padding:14px;font-size:18px;border:2px solid var(--line);border-radius:14px;background:var(--bg);color:inherit}
 #room audio{max-width:100%}
@@ -310,7 +311,7 @@ function draw(){
  const box=$('#task')
  if(!storage)room.insertAdjacentHTML('afterbegin','<small>Сохранение недоступно в этом браузере</small>')
  if(L.done){
- box.innerHTML=scene(19)+`<h2>Урок завершён!</h2><p>Запомнила ${ids.length-bad.length} из ${ids.length} · Повторить ${bad.length}</p><small>${L.total?Math.round(L.right/L.total*100)+'% верных ответов · ':''}${Math.floor(L.ms/60000)} мин ${Math.floor(L.ms/1000)%60} с</small>`+(bad.length?'<article>'+bad.map(i=>esc(term(i)+' — '+words[i][1])).join('<br>')+'</article>':'<p>Все слова в расписании повторений</p>')+'<div class="row">'+(bad.length?button('errors','Повторить ошибки'):'')+button('more','Следующий урок →','primary')+'</div>'
+ box.innerHTML=scene(19)+`<h2>Урок завершён!</h2><p>Запомнила ${ids.length-bad.length} из ${ids.length} · Повторить ${bad.length}</p><small>${L.total?Math.round(L.right/L.total*100)+'% точных ответов · ':''}${L.partial?'Частично верных — '+L.partial+' · ':''}${Math.floor(L.ms/60000)} мин ${Math.floor(L.ms/1000)%60} с</small>`+(bad.length?'<article>'+bad.map(i=>esc(term(i)+' — '+words[i][1])).join('<br>')+'</article>':'<p>Все слова в расписании повторений</p>')+'<div class="row">'+(bad.length?button('errors','Повторить ошибки'):'')+button('more','Следующий урок →','primary')+'</div>'
  if(bad.length)$('#errors').onclick=()=>start(bad,'Работа над ошибками')
  $('#more').onclick=()=>start(group(priority(all.filter(i=>!ids.includes(i)))),'Следующий урок')
  return
@@ -334,9 +335,33 @@ function draw(){
  let locked=false
  if($('#hear')){$('#hear').onclick=()=>play(.9);$('#slow').onclick=()=>play(.6)}
  function correct(v){return [answer,...(i===16?['off the beaten track']:i===20?['savour']:[])].some(x=>normalize(x).replace(/-/g,' ')===normalize(v).replace(/-/g,' '))}
+ function partial(v){
+ if(![3,4,5].includes(s))return ''
+ const split=x=>normalize(x).split(/[- ]+/)
+ const got=split(v),want=split(answer)
+ function typo(x,y){
+ if(!x||y.length<3||Math.abs(x.length-y.length)>1)return false
+ if(x.length<y.length)[x,y]=[y,x]
+ let j=0
+ while(j<y.length&&x[j]===y[j])j++
+ if(x.length>y.length)return x.slice(j+1)===y.slice(j)
+ return x.slice(j+1)===y.slice(j+1)||(x[j]===y[j+1]&&x[j+1]===y[j]&&x.slice(j+2)===y.slice(j+2))
+ }
+ const same=got.length===want.length
+ const changes=want.filter((w,k)=>got[k]!==w)
+ const near=same&&changes.length===1&&want.every((w,k)=>w===got[k]||typo(got[k],w))
+ const gas=i===3&&got.includes('dioxide')
+ const matches=want.filter(w=>w.length>=3&&!['the','and','for','our','that'].includes(w)&&got.includes(w))
+ if(!near&&!matches.length&&!gas)return ''
+ const edits=same?want.map((w,k)=>got[k]===w?'':esc(got[k])+' → <b>'+esc(w)+'</b>').filter(Boolean).join('<br>'):''
+ return '<article class="almost"><b>'+(near?'Почти правильно!':'Частично правильно')+'</b>'+
+ (edits?'<p>'+edits+'</p>':'')+
+ (gas?'<p>Carbon dioxide — углекислый газ (CO₂). Carbon monoxide — угарный газ (CO).</p>':'')+
+ '<div>'+esc(answer)+'</div></article>'
+ }
  function check(v,replay=false){
  if(locked||!v.trim())return
- locked=true;const ok=correct(v);if(!replay){L.checked=v;L.total++
+ locked=true;const ok=correct(v),hint=ok?"":partial(v);if(!replay){if(hint)L.partial=(L.partial||0)+1;L.checked=v;L.total++
  if(ok)L.right++
  else{
  if(!bad.includes(i))bad.push(i)
@@ -344,7 +369,7 @@ function draw(){
  }
  persist()}
  a.querySelectorAll('button,input').forEach(b=>{b.disabled=true;if(b.classList.contains('option')){if(b.textContent===answer)b.classList.add('yes');else if(b.textContent===v)b.classList.add('no')}})
- f.innerHTML=`<article class="${ok?'yes':'no'}"><b>${ok?'Верно!':'Правильный ответ — '+esc(answer)}</b><br>${esc(s===7?ex:word+' — '+ru)}</article>`+button('advance','Дальше →','primary')
+ f.innerHTML=(hint||`<article class="${ok?'yes':'no'}"><b>${ok?'Верно!':'Правильный ответ — '+esc(answer)}</b><br>${esc(s===7?ex:word+' — '+ru)}</article>`)+button('advance','Дальше →','primary')
  $('#advance').onclick=next;$('#advance').focus()
  }
  if(!s){
