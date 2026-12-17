@@ -574,7 +574,7 @@ function next(){
  if(!L.q.length){
   L.done=true
   rememberLesson()
-  for(const i of L.ids)mark(i,!L.bad.includes(i))
+  for(const i of L.ids)if(!L.credited?.includes(i))mark(i,!L.bad.includes(i))
  }
  persist();draw()
 }
@@ -672,8 +672,15 @@ function draw(){
  $('#advance').onclick=next;$('#advance').focus()
  }
  if(!s){
- a.innerHTML=`<b>${esc(ru)}</b><article>${esc(ex)}<small>${esc(tr)}</small></article><div class="row">${button('known','Уже знаю')}${button('learnWord','Будем учить','primary')}</div>`
- $('#known').onclick=next;$('#learnWord').onclick=()=>{L.learn.push(i);next()}
+ a.innerHTML=`<b>${esc(ru)}</b><article>${esc(ex)}<small>${esc(tr)}</small></article><div class="row">${button('lessonKnown','Уже знаю')}${button('learnWord','Будем учить','primary')}</div>`
+ a.querySelector('#lessonKnown').onclick=()=>{
+  mark(i,true)
+  L.credited??=[]
+  L.credited.push(i)
+  answerSound(true)
+  next()
+ }
+ $('#learnWord').onclick=()=>{L.learn.push(i);next()}
  }else if([1,2,7].includes(s)){
  let opts=[answer]
  for(const j of [...shuffle(ids),...shuffle(all)]){
