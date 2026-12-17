@@ -151,9 +151,10 @@ state.favorites=Array.isArray(state.favorites)?state.favorites.filter(i=>Number.
 let tab='cards',order=activeIds(),pos=0,flipped=false,session=null;const panel=$('#panel');const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function activeIds(){let d=decks.find(d=>d.id===state.deck);if(!d)return words.map((_,i)=>i);let step=d.id==='health'?8:5;let sub=Number(state.sub);let offset=sub>=0&&sub<d.topics.length?sub*step:0;let size=sub>=0&&sub<d.topics.length?Math.min(step,d.count-offset):d.count;return Array.from({length:size},(_,i)=>d.start+offset+i)}
 function switchDeck(id,sub=-1){state.deck=id;state.sub=sub;state.filter='all';order=activeIds();pos=0;flipped=false;session=null;drawLibrary();save();render()}
-function drawLibrary(){let d=decks.find(d=>d.id===state.deck);$('#library').innerHTML=decks.map((x,j)=>{let n=state.known.filter(i=>i>=x.start&&i<x.start+x.count).length;return `<button class="deck ${state.deck===x.id?'active':''}" data-deck="${x.id}"><span class="eyebrow">Lesson 0${j+1}</span><strong>${esc(x.title)}</strong><span class="small">${x.count} слов · ${x.topics.length} мини-уроков</span><span class="small">${n} / ${x.count} выучено</span><div class="track"><div class="fill" style="width:${n/x.count*100}%"></div></div></button>`}).join('');document.querySelectorAll('[data-deck]').forEach(b=>b.onclick=()=>switchDeck(b.dataset.deck));$('#allDecks').classList.toggle('active',!d);$('#sublesson').disabled=!d;$('#sublesson').innerHTML='<option value="-1">Весь набор</option>'+(d?d.topics.map((t,j)=>`<option value="${j}">${j+1}. ${esc(t)}</option>`).join(''):'');$('#sublesson').value=String(d?state.sub:-1);if($('#sublesson').value==='')$('#sublesson').value='-1';$('#lessonTitle').textContent=d?(state.sub>=0&&d.topics[state.sub]?d.topics[state.sub]:d.title):'Все слова';$('#overall').textContent=`Общий прогресс: ${new Set(state.known).size} / ${words.length} слов`;}
+function studied(){return [...new Set([...state.known,...(state.completed||[])])]}
+function drawLibrary(){let d=decks.find(d=>d.id===state.deck);$('#library').innerHTML=decks.map((x,j)=>{let n=studied().filter(i=>i>=x.start&&i<x.start+x.count).length;return `<button class="deck ${state.deck===x.id?'active':''}" data-deck="${x.id}"><span class="eyebrow">Lesson 0${j+1}</span><strong>${esc(x.title)}</strong><span class="small">${x.count} слов · ${x.topics.length} мини-уроков</span><span class="small">${n} / ${x.count} пройдено</span><div class="track"><div class="fill" style="width:${n/x.count*100}%"></div></div></button>`}).join('');document.querySelectorAll('[data-deck]').forEach(b=>b.onclick=()=>switchDeck(b.dataset.deck));$('#allDecks').classList.toggle('active',!d);$('#sublesson').disabled=!d;$('#sublesson').innerHTML='<option value="-1">Весь набор</option>'+(d?d.topics.map((t,j)=>`<option value="${j}">${j+1}. ${esc(t)}</option>`).join(''):'');$('#sublesson').value=String(d?state.sub:-1);if($('#sublesson').value==='')$('#sublesson').value='-1';$('#lessonTitle').textContent=d?(state.sub>=0&&d.topics[state.sub]?d.topics[state.sub]:d.title):'Все слова';$('#overall').textContent=`Всего пройдено ${studied().length} / ${words.length} слов`;}
 function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch(e){storage=false;$('#storageNote').classList.remove('hidden')}progress()}
-function progress(){let ids=activeIds(),n=ids.filter(i=>state.known.includes(i)).length;$('#progressText').textContent=`${n} / ${ids.length} выучено`;$('#progressFill').style.width=(n/ids.length*100)+'%';$('#progressBar').setAttribute('aria-valuemax',ids.length);$('#progressBar').setAttribute('aria-valuenow',n);drawLibrary();refreshMetrics()}
+function progress(){let ids=activeIds(),n=ids.filter(i=>studied().includes(i)).length;$('#progressText').textContent=`${n} / ${ids.length} пройдено`;$('#progressFill').style.width=(n/ids.length*100)+'%';$('#progressBar').setAttribute('aria-valuemax',ids.length);$('#progressBar').setAttribute('aria-valuenow',n);drawLibrary();refreshMetrics()}
 function isDue(i){return !state.review[i]||!Number.isFinite(state.review[i].due)||state.review[i].due<=Date.now()}
 function dayKey(){let d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
 function record(i,ok){let old=state.review[i]||{},streak=ok?Math.min(5,(Number(old.streak)||0)+1):0,days=[0,1,3,7,14,30];state.review[i]={streak:streak,due:Date.now()+(ok?days[streak]*86400000:0),hard:!ok};let k=dayKey(),d=state.daily[k]||{total:0,correct:0};state.daily[k]={total:(Number(d.total)||0)+1,correct:(Number(d.correct)||0)+(ok?1:0)}}
@@ -168,9 +169,10 @@ function americanVoice(){
    ||us.find(v=>v.default)||us.find(v=>/Google US English|Natural/i.test(v.name))||us[0]
 }
 function missingUS(){
- return window.speechSynthesis?.getVoices?.().length
- ?'Американский голос недоступен. Добавьте голос English (United States) в настройках устройства.'
- :'Список голосов пока недоступен. Попробуйте ещё раз через несколько секунд.'
+ const english=(window.speechSynthesis?.getVoices?.()||[]).filter(v=>/^en([-_]|$)/i.test(v.lang))
+ return english.length&&english.every(v=>/^en[-_]GB/i.test(v.lang))
+ ?'Доступен только британский голос. Для озвучки добавьте English (United States) в настройках устройства.'
+ :'Озвучка пока недоступна. Попробуйте ещё раз позже.'
 }
 function usSpeech(text,voice,rate){
  const u=new SpeechSynthesisUtterance(text)
@@ -234,7 +236,7 @@ if(tab==='learn'){if(!s.choices)s.choices=shuffle([i,...shuffle(words.map((_,j)=
 if(s.answered){let ok=!s.missed.includes(i);panel.insertAdjacentHTML('beforeend',`<div class="feedback ${ok?'good':'bad'}"><strong>${ok?'Верно!':'Правильный ответ: '+esc(tab==='learn'?back(i):w[0])}</strong><br>${esc(w[3])}<br><span class="small">${esc(w[4])}</span></div><div class="controls"><button class="btn" id="sound">🔊 Озвучить</button><button class="btn primary" id="continue">${s.at+1===s.items.length?'Результат':'Дальше →'}</button></div>`);$('#sound').onclick=()=>speak(i);$('#continue').onclick=advance}if($('#listenSound'))$('#listenSound').onclick=()=>speak(i);bindSettings()}
 function renderList(){panel.innerHTML=`<div class="toolbar"><h2>Все слова</h2><span class="spacer"></span><input id="search" type="search" placeholder="Поиск слова" aria-label="Поиск слова"></div><div id="wordlist"></div>`;let draw=()=>{let q=$('#search').value.toLowerCase().trim();let matches=activeIds().map(i=>[words[i],i]).filter(([w])=>w.slice(0,3).some(t=>t.toLowerCase().includes(q)));$('#wordlist').innerHTML=matches.map(([w,i])=>`<div class="wordrow"><div><strong>${esc(w[0])}</strong><div class="small"><button class="btn ghost" data-sound="${i}" style="padding:3px 8px;min-height:32px">🔊</button> <a href="https://dictionary.cambridge.org/dictionary/english/${w[5]}" target="_blank" rel="noopener">Cambridge ↗</a></div></div><div class="details"><strong>${esc(w[1])}</strong><p>${esc(w[2])}</p><p class="example">${w[6]?`<strong>${esc(w[6])}</strong><br>`:""}${esc(w[3])}<br>${esc(w[4])}</p></div><label class="check"><input type="checkbox" data-known="${i}" ${state.known.includes(i)?'checked':''}> Знаю</label></div>`).join('')||'<p class="muted">Ничего не найдено.</p>';document.querySelectorAll('[data-known]').forEach(b=>b.onchange=()=>mark(+b.dataset.known,b.checked));document.querySelectorAll('[data-sound]').forEach(b=>b.onclick=()=>speak(+b.dataset.sound))};$('#search').oninput=draw;draw()}
 function render(){progress();if(tab==='cards')renderCards();else if(tab==='list')renderList();else renderQuiz()}
-$('#dueReview').onclick=()=>reviewAll('due');$('#favoritesReview').onclick=()=>reviewAll('favorites');$('#allDecks').onclick=()=>switchDeck('all');$('#sublesson').onchange=e=>switchDeck(state.deck,+e.target.value);document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>go(b.dataset.tab));$('#reset').onclick=()=>{if(confirm('Сбросить прогресс и историю повторений? Избранное сохранится.')){window.dispatchEvent(new Event('lessonreset'));state.known=[];state.review={};state.daily={};session=null;pos=0;flipped=false;save();render()}};document.addEventListener('keydown',e=>{if(location.hash==='#lesson'||tab!=='cards'||/INPUT|SELECT|BUTTON|TEXTAREA/.test(document.activeElement.tagName))return;if(e.key==='ArrowRight'){e.preventDefault();move(1)}if(e.key==='ArrowLeft'){e.preventDefault();move(-1)}if(e.code==='Space'&&$('#flash')){e.preventDefault();$('#flash').click()}});render();
+$('#dueReview').onclick=()=>reviewAll('due');$('#favoritesReview').onclick=()=>reviewAll('favorites');$('#allDecks').onclick=()=>switchDeck('all');$('#sublesson').onchange=e=>switchDeck(state.deck,+e.target.value);document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>go(b.dataset.tab));$('#reset').onclick=()=>{if(confirm('Сбросить прогресс и историю повторений? Избранное сохранится.')){state.completed=[];window.dispatchEvent(new Event('lessonreset'));state.known=[];state.review={};state.daily={};session=null;pos=0;flipped=false;save();render()}};document.addEventListener('keydown',e=>{if(location.hash==='#lesson'||tab!=='cards'||/INPUT|SELECT|BUTTON|TEXTAREA/.test(document.activeElement.tagName))return;if(e.key==='ArrowRight'){e.preventDefault();move(1)}if(e.key==='ArrowLeft'){e.preventDefault();move(-1)}if(e.code==='Space'&&$('#flash')){e.preventDefault();$('#flash').click()}});render();
 
 // Reveal the interactive interface only when initialization has completed successfully.
 $('#showStatic').onclick=function(){const s=$('#static-library');s.hidden=!s.hidden;this.textContent=s.hidden?'Показать все слова списком':'Скрыть полный список';if(!s.hidden)s.scrollIntoView({block:'start'});};
@@ -277,6 +279,16 @@ const form=i=>forms[i]||term(i)
 const button=(id,label,cls='')=>`<button class="btn ${cls}" id="${id}">${label}</button>`
 let L,cleanup=()=>{},tick=Date.now()
 try{L=JSON.parse(localStorage.getItem(slot))}catch{}
+function rememberLesson(){
+ state.completed=[...new Set([...(state.completed||[]),...L.ids])]
+ L.counted=true
+}
+if(L?.done&&!L.counted){
+ rememberLesson()
+ save()
+ persist()
+ progress()
+}
 function persist(){try{if(L)localStorage.setItem(slot,JSON.stringify(L));else localStorage.removeItem(slot)}catch{storage=false}}
 function time(){let now=Date.now();if(L&&!L.done&&!room.hidden&&!document.hidden)L.ms+=Math.min(now-tick,30000);tick=now}
 setInterval(time,5000)
@@ -312,7 +324,7 @@ new MutationObserver(home).observe($('#lessonTitle'),{childList:true})
 window.addEventListener('lessonreset',()=>{L=null;persist();home()})
 function start(ids,name){
  if(L&&!L.done&&!confirm('Начать заново? Незавершённый урок будет заменён.'))return
- L={ids,name,q:ids.map(i=>[0,i]),learn:[],bad:[],right:0,total:0,at:0,ms:0}
+ L={ids,name,q:ids.map(i=>[0,i]),learn:[],bad:[],pending:{},right:0,total:0,at:0,ms:0}
  persist();openRoom()
 }
 function openRoom(){if(location.hash!=='#lesson')history.pushState(null,'','#lesson');route()}
@@ -332,6 +344,7 @@ function next(){
  }
  if(!L.q.length){
   L.done=true
+  rememberLesson()
   for(const i of L.ids)mark(i,!L.bad.includes(i))
  }
  persist();draw()
@@ -345,7 +358,7 @@ function draw(){
  const box=$('#task')
  if(!storage)room.insertAdjacentHTML('afterbegin','<small>Сохранение недоступно в этом браузере</small>')
  if(L.done){
- box.innerHTML=scene(19)+`<h2>Урок завершён!</h2><p>Запомнила ${ids.length-bad.length} из ${ids.length} · Повторить ${bad.length}</p><small>${L.total?Math.round(L.right/L.total*100)+'% точных ответов · ':''}${L.partial?'Частично верных — '+L.partial+' · ':''}${Math.floor(L.ms/60000)} мин ${Math.floor(L.ms/1000)%60} с</small>`+(bad.length?'<article>'+bad.map(i=>esc(term(i)+' — '+words[i][1])).join('<br>')+'</article>':'<p>Все слова в расписании повторений</p>')+'<div class="row">'+(bad.length?button('errors','Повторить ошибки'):'')+button('more','Следующий урок →','primary')+'</div>'
+ box.innerHTML=scene(19)+`<h2>Урок завершён!</h2><p>Пройдено ${ids.length} из ${ids.length} · На повторение — ${bad.length}</p><small>${L.total?Math.round(L.right/L.total*100)+'% точных ответов · ':''}${L.partial?'Частично верных — '+L.partial+' · ':''}${Math.floor(L.ms/60000)} мин ${Math.floor(L.ms/1000)%60} с</small>`+(bad.length?'<article>'+bad.map(i=>esc(term(i)+' — '+words[i][1])).join('<br>')+'</article>':'<p>Все слова в расписании повторений</p>')+'<div class="row">'+(bad.length?button('errors','Повторить ошибки'):'')+button('more','Следующий урок →','primary')+'</div>'
  if(bad.length)$('#errors').onclick=()=>start(bad,'Работа над ошибками')
  $('#more').onclick=()=>start(group(priority(all.filter(i=>!ids.includes(i)))),'Следующий урок')
  return
@@ -367,7 +380,7 @@ function draw(){
  const id=speechId,parts=rate<1?word.split(/\s+/):[word]
  const voice=americanVoice()
  if(!voice){note.textContent=missingUS();return}
- note.textContent='Американский английский · '+voice.name
+ note.textContent=''
  function say(k){
  if(id!==speechId)return
  const u=usSpeech(parts[k],voice,rate)
@@ -409,8 +422,17 @@ function draw(){
  function check(v,replay=false){
  if(locked||!v.trim())return
  locked=true;const ok=correct(v),hint=ok?"":partial(v);if(!replay){if(hint)L.partial=(L.partial||0)+1;L.checked=v;L.total++
- if(ok)L.right++
+ if(!L.pending)L.pending=Object.fromEntries(bad.map(j=>[j,[-1]]))
+ if(ok){
+ L.right++
+ if(retry&&L.pending[i]){
+ L.pending[i]=L.pending[i].filter(stage=>stage!==s&&stage!==-1)
+ if(!L.pending[i].length&&bad.includes(i))bad.splice(bad.indexOf(i),1)
+ }
+ }
  else{
+ const pending=L.pending[i]??=[]
+ if(!pending.includes(s))pending.push(s)
  if(!bad.includes(i))bad.push(i)
  if(!retry)q.splice(3,0,[s,i,true])
  }
@@ -446,7 +468,7 @@ function draw(){
 }
 function voice(a,correct,next){
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
- a.innerHTML='<p>Сравни свой голос с образцом. Запись останется на устройстве до перехода дальше.</p><div class="row">'+button('rec','Записать голос')+(Speech?button('recognize','Проверить речь'):'')+'</div><div id="clip"></div><p id="heard" aria-live="polite"></p><small>'+(Speech?'При проверке браузер может отправить речь в службу распознавания. Проверяем совпадение слов, без оценки акцента.':'Браузер не поддерживает проверку речи.')+'</small><div class="row">'+button('skipVoice','Пропустить')+button('voiced','Готово','primary')+'</div>'
+ a.innerHTML='<p>Сравни свой голос с образцом. Запись останется на устройстве до перехода дальше.</p><div class="row">'+button('rec','Записать голос')+(Speech?button('recognize','Проверить речь'):'')+'</div><div id="clip"></div><p id="heard" aria-live="polite"></p><small>'+(Speech?'При проверке браузер может отправить речь в службу распознавания.':'Браузер не поддерживает проверку речи.')+'</small><div class="row">'+button('skipVoice','Пропустить')+button('voiced','Готово','primary')+'</div>'
  const rec=$('#rec'),recognize=$('#recognize'),note=$('#heard'),clip=$('#clip')
  let stream,r,url,sr,timer,version=0
  const release=()=>{clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null}
