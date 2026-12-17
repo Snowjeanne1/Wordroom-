@@ -252,9 +252,15 @@ try{L=JSON.parse(localStorage.getItem(slot))}catch{}
 function persist(){try{if(L)localStorage.setItem(slot,JSON.stringify(L));else localStorage.removeItem(slot)}catch{storage=false}}
 function time(){let now=Date.now();if(L&&!L.done&&!room.hidden&&!document.hidden)L.ms+=Math.min(now-tick,30000);tick=now}
 setInterval(time,5000)
-function stop(){cleanup();cleanup=()=>{};window.speechSynthesis?.cancel()}
+let speechId=0,speechTimer
+function cancelSpeech(){
+ speechId++
+ clearTimeout(speechTimer)
+ window.speechSynthesis?.cancel()
+}
+function stop(){cleanup();cleanup=()=>{};cancelSpeech()}
 window.addEventListener('pagehide',()=>{stop();time();persist()})
-document.addEventListener('visibilitychange',()=>{tick=Date.now();if(document.hidden){cleanup();window.speechSynthesis?.cancel();persist()}})
+document.addEventListener('visibilitychange',()=>{tick=Date.now();if(document.hidden){cleanup();cancelSpeech();persist()}})
 const launch=document.createElement('section')
 launch.id='launch'
 $('#lessonTitle').before(launch)
@@ -329,11 +335,24 @@ function draw(){
  function play(rate){
  const note=$('#audioNote'),fail=()=>{note.textContent='Озвучка недоступна. Можно продолжить без звука.';if(s===5&&a.isConnected&&!locked)a.innerHTML=button('silent','Пропустить аудирование'),$('#silent').onclick=next}
  if(!window.speechSynthesis)return fail()
- speechSynthesis.cancel()
- const u=new SpeechSynthesisUtterance(word);u.lang='en-US';u.rate=rate;u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))fail()};speechSynthesis.speak(u)
+ cancelSpeech()
+ const id=speechId,parts=rate<1?word.split(/\s+/):[word]
+ note.textContent=''
+ function say(k){
+ if(id!==speechId)return
+ const u=new SpeechSynthesisUtterance(parts[k])
+ u.lang='en-US'
+ u.rate=rate
+ u.onend=()=>{
+ if(id===speechId&&k+1<parts.length)speechTimer=setTimeout(()=>say(k+1),480)
+ }
+ u.onerror=e=>{if(id===speechId&&!['canceled','interrupted'].includes(e.error))fail()}
+ speechSynthesis.speak(u)
+ }
+ say(0)
  }
  let locked=false
- if($('#hear')){$('#hear').onclick=()=>play(.9);$('#slow').onclick=()=>play(.6)}
+ if($('#hear')){$('#hear').onclick=()=>play(1);$('#slow').onclick=()=>play(.45)}
  function correct(v){return [answer,...(i===16?['off the beaten track']:i===20?['savour']:[])].some(x=>normalize(x).replace(/-/g,' ')===normalize(v).replace(/-/g,' '))}
  function partial(v){
  if(![3,4,5].includes(s))return ''
@@ -410,7 +429,7 @@ function voice(a,correct,next){
  if(r?.state==='recording'){r.stop();return}
  const current=++version
  try{
- window.speechSynthesis?.cancel();rec.disabled=true;if(recognize)recognize.disabled=true
+ cancelSpeech();rec.disabled=true;if(recognize)recognize.disabled=true
  const mic=await navigator.mediaDevices.getUserMedia({audio:true})
  if(current!==version){mic.getTracks().forEach(t=>t.stop());return}
  stream=mic;r=new MediaRecorder(stream)
@@ -424,7 +443,7 @@ function voice(a,correct,next){
  }
  if(recognize)recognize.onclick=()=>{
  try{
- window.speechSynthesis?.cancel();sr=new Speech();sr.lang='en-US'
+ cancelSpeech();sr=new Speech();sr.lang='en-US'
  sr.onresult=e=>{let v=e.results[0][0].transcript;note.textContent=(correct(v)?'Совпало! ':'Попробуй ещё раз. ' )+'Распознано «'+v+'»'}
  sr.onerror=()=>note.textContent='Не удалось распознать речь. Можно попробовать ещё раз.'
  sr.onend=reset;sr.start();rec.disabled=recognize.disabled=true;note.textContent='Слушаю…'
