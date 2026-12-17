@@ -161,7 +161,35 @@ function pool(){return order.filter(i=>state.filter==='all'||(state.filter==='ne
 function mark(i,val){state.known=val?[...new Set([...state.known,i])]:state.known.filter(x=>x!==i);record(i,val);save()}
 function reviewAll(filter){state.deck='all';state.sub=-1;state.filter=filter;order=activeIds();pos=0;flipped=false;session=null;save();go('cards')}
 function refreshMetrics(){if(!$('#dueCount'))return;$('#dueCount').textContent=words.filter((_,i)=>isDue(i)).length;$('#favCount').textContent=state.favorites.length;$('#todayCount').textContent=(state.daily[dayKey()]||{}).total||0}
-function speak(i){if(!('speechSynthesis'in window)){alert('Озвучивание недоступно в этом браузере.');return}try{speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(words[i][0]);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)}catch(e){alert('Не удалось включить озвучивание.')}}
+function americanVoice(){
+ const voices=window.speechSynthesis?.getVoices?.()||[]
+ const us=voices.filter(v=>/^en[-_]US(?:[-_]|$)/i.test(v.lang))
+ return us.find(v=>/^(Samantha|Ava|Alex|Allison|Tom|Evan|Nicky|Joelle)\b/i.test(v.name))
+   ||us.find(v=>v.default)||us.find(v=>/Google US English|Natural/i.test(v.name))||us[0]
+}
+function missingUS(){
+ return window.speechSynthesis?.getVoices?.().length
+ ?'Американский голос недоступен. Добавьте голос English (United States) в настройках устройства.'
+ :'Список голосов пока недоступен. Попробуйте ещё раз через несколько секунд.'
+}
+function usSpeech(text,voice,rate){
+ const u=new SpeechSynthesisUtterance(text)
+ u.lang='en-US'
+ u.voice=voice
+ u.rate=rate
+ return u
+}
+try{americanVoice()}catch{}
+function speak(i){
+ if(!window.speechSynthesis)return alert('Озвучивание недоступно в этом браузере.')
+ try{
+ speechSynthesis.cancel()
+ const voice=americanVoice()
+ if(!voice)return alert(missingUS())
+ speechSynthesis.speak(usSpeech(words[i][0].split(' / ')[0],voice,.85))
+ }catch{alert('Не удалось включить озвучивание.')}
+}
+
 function modeSelect(){return `<label for="mode">Направление</label><select id="mode"><option value="enru" ${state.mode==='enru'?'selected':''}>English → Русский</option><option value="ruen" ${state.mode==='ruen'?'selected':''}>Русский → English</option><option value="enen" ${state.mode==='enen'?'selected':''}>English → English</option></select>`}function filterSelect(){return `<label for="filter">Слова</label><select id="filter"><option value="all" ${state.filter==='all'?'selected':''}>Все слова (${activeIds().length})</option><option value="new" ${state.filter==='new'?'selected':''}>Только невыученные</option><option value="due" ${state.filter==='due'?'selected':''}>К повторению сегодня</option><option value="favorites" ${state.filter==='favorites'?'selected':''}>Избранное</option><option value="hard" ${state.filter==='hard'?'selected':''}>Сложные слова</option></select>`}function bindSettings(){if($('#mode'))$('#mode').onchange=e=>{state.mode=e.target.value;pos=0;flipped=false;session=null;save();render()};if($('#filter'))$('#filter').onchange=e=>{state.filter=e.target.value;pos=0;flipped=false;session=null;save();render()}}
 function front(i){let w=words[i];return state.mode==='ruen'?w[1]:w[0]}function back(i){let w=words[i];return state.mode==='ruen'?w[0]:state.mode==='enen'?w[2]:w[1]}
 function go(t){tab=t;session=null;flipped=false;document.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-current',b.dataset.tab===t?'page':'false')});render()}
@@ -337,12 +365,12 @@ function draw(){
  if(!window.speechSynthesis)return fail()
  cancelSpeech()
  const id=speechId,parts=rate<1?word.split(/\s+/):[word]
- note.textContent=''
+ const voice=americanVoice()
+ if(!voice){note.textContent=missingUS();return}
+ note.textContent='Американский английский · '+voice.name
  function say(k){
  if(id!==speechId)return
- const u=new SpeechSynthesisUtterance(parts[k])
- u.lang='en-US'
- u.rate=rate
+ const u=usSpeech(parts[k],voice,rate)
  u.onend=()=>{
  if(id===speechId&&k+1<parts.length)speechTimer=setTimeout(()=>say(k+1),480)
  }
